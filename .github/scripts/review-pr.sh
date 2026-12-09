@@ -142,15 +142,25 @@ if [ -n "$REVIEW_CONTEXT_FILE" ] && [ -f "$REVIEW_CONTEXT_FILE" ]; then
 ${REPO_CONTEXT_CONTENT}"
 fi
 
+GOVERNANCE_SECTION=""
+DEBT_NUM=6
+if [ -f "docs/wiki/decisions/D-agent-boundaries.md" ]; then
+  GOVERNANCE_SECTION="
+6. **Governance Tier & Proof Check (\`docs/wiki/decisions/D-agent-boundaries.md\`)**:
+   - Identify the PR's **Criticality Tier (Tier 0–3)** from the changed files.
+   - Note whether expected Tier 1 Proof Artifacts (screenshots, preview/KB delta, simulation/scenario table, localization check) or Tier 2 upfront approval context appear in the PR description/commits (keep missing proof **non-blocking** unless a real High/Critical bug or **Tier 3** invariant violation in \`constraints.md\` / \`docs/raw/\` / skipped tests is found)."
+  DEBT_NUM=7
+fi
+
 DEBT_SECTION=""
 if [ -f "docs/wiki/references/technical-debt.md" ]; then
   DEBT_SECTION="
-6. **Technical Debt (\`docs/wiki/references/technical-debt.md\`)**:
+${DEBT_NUM}. **Technical Debt (\`docs/wiki/references/technical-debt.md\`)**:
    - Check if this PR introduces or defers technical debt (e.g., \`TODO\`/\`FIXME\`, temporary workarounds, skipped edge cases, perf shortcuts, magic constants, or missing test coverage) that is NOT yet recorded in \`docs/wiki/references/technical-debt.md\`.
    - If new debt is found, list it under \`### Technical Debt\` and include a ready-to-paste Markdown table row for \`docs/wiki/references/technical-debt.md\`. (Technical debt alone is non-blocking unless it causes a High/Critical bug.)"
 else
   DEBT_SECTION="
-6. **Technical Debt**:
+${DEBT_NUM}. **Technical Debt**:
    - Note any introduced \`TODO\`/\`FIXME\`, temporary workarounds, or skipped edge cases under \`### Technical Debt\`."
 fi
 
@@ -183,7 +193,7 @@ Inspect the full diff (\`git diff origin/${BASE_REF}...HEAD\`) and surrounding c
 1. **Correctness & Bugs**: logic errors, panics/unhandled errors on untrusted input, async/network race conditions, cross-layer state/contract desync.
 2. **Feature Completeness**: verify the implementation completely satisfies the PR title/description and any related \`docs/wiki/\` spec or contract; flag missing error handling, half-wired paths, or missing tests.
 3. **Edge Cases & Security**: boundary values, malformed network messages, isolation, XSS/injection in client/SVG, unsafe workflow/script quoting.
-4. **Maintainability & Tests**: confirm changed behavior has adequate tests and adheres to repo conventions in \`AGENTS.md\`.${UI_SECTION}${DEBT_SECTION}
+4. **Maintainability & Tests**: confirm changed behavior has adequate tests and adheres to repo conventions in \`AGENTS.md\`.${UI_SECTION}${GOVERNANCE_SECTION}${DEBT_SECTION}
 
 ## Severity & Verdict Rules
 - **Critical** / **High**: definite bugs, regressions, security issues, broken invariants, or incomplete core requirements. **Blocking.**
@@ -197,13 +207,13 @@ Start your response with EXACTLY one verdict line:
 
 Then include these sections (omit empty finding lists cleanly):
 ### Summary
-(2-4 concise bullets on what the PR does and overall quality)
+(2-4 concise bullets on what the PR does, its Criticality Tier if \`D-agent-boundaries.md\` exists, and overall quality)
 
 ### Blocking Issues (Critical / High)
 (Only if any; each item with severity tag, \`file:line\`, impact, and concrete fix)
 
 ### Non-Blocking Suggestions (Medium / Low)
-(Optional improvements, or \"None.\")
+(Optional improvements, missing Tier 1/2 proof reminders if applicable, or \"None.\")
 
 ### Responsive UI Check
 (Include if UI files changed; summarize mobile/tablet/desktop checks)

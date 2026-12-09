@@ -20,6 +20,9 @@ echo "$RES_ENV" | grep -q '"decision": "deny"'
 RES_SKIP="$(bash scripts/guard-protected.sh <<< '{"toolCall":{"args":{"TargetFile":"tests/a.test.ts","CodeContent":"it.skip(\"x\", () => {})"}}}')"
 echo "$RES_SKIP" | grep -q '"decision": "deny"'
 
+RES_RAW="$(bash scripts/guard-protected.sh <<< '{"toolCall":{"args":{"TargetFile":"docs/raw/notes.md","CodeContent":"overwrite"}}}')"
+echo "$RES_RAW" | grep -q '"decision": "deny"'
+
 echo "4. Testing post-edit-lint.sh..."
 RES_LINT="$(bash scripts/post-edit-lint.sh <<< '{"toolCall":{"args":{"TargetFile":"README.md"}}}')"
 [[ "$RES_LINT" == "{}" ]]
@@ -48,7 +51,10 @@ for req in \
   package/agent-plugins/tangerine-workflows/hooks.json \
   package/agent-plugins/tangerine-workflows/rules/AGENTS.md \
   package/agent-plugins/tangerine-workflows/skills/arch-refactor/SKILL.md \
-  package/agent-plugins/tangerine-workflows/skills/docs-sync/SKILL.md; do
+  package/agent-plugins/tangerine-workflows/skills/docs-sync/SKILL.md \
+  package/templates/docs/D-agent-boundaries.md \
+  package/templates/docs/game-design-card.md \
+  package/templates/docs/workflow-lessons.md; do
   echo "$TAR_FILES" | grep -qx "$req" || { echo "Missing from tarball: $req"; exit 1; }
 done
 

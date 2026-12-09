@@ -1,6 +1,6 @@
 {
   "name": "agent-workflows",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared Antigravity agent plugin, governance templates, validation CLIs (check-docs, check-modularity, verify-arch), and GitHub Actions reusable AI workflows.",
   "type": "module",
   "license": "MIT",

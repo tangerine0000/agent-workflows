@@ -1,0 +1,248 @@
+name: Reusable PR Code Review
+
+on:
+  workflow_call:
+    inputs:
+      project_name:
+        type: string
+        required: true
+      project_summary:
+        type: string
+        required: false
+        default: ""
+      ui_path_regex:
+        type: string
+        required: false
+        default: '^web/|\.css$|\.html$|\.svg$|\.tsx?$'
+      review_context_file:
+        type: string
+        required: false
+        default: ".github/review-context.md"
+      workflows_ref:
+        type: string
+        required: false
+        default: "v0.1.0"
+      runner:
+        type: string
+        required: false
+        default: "self-hosted"
+      auto_merge:
+        type: boolean
+        required: false
+        default: true
+      agy_model:
+        type: string
+        required: false
+        default: "gemini-4-neon-medium"
+      agy_model_label:
+        type: string
+        required: false
+        default: ""
+      mimo_model:
+        type: string
+        required: false
+        default: ""
+      mimo_model_label:
+        type: string
+        required: false
+        default: ""
+      event_source:
+        type: string
+        required: false
+        default: "workflow_run"
+      pr_number:
+        type: string
+        required: false
+        default: ""
+      head_sha:
+        type: string
+        required: false
+        default: ""
+      ci_passed:
+        type: boolean
+        required: false
+        default: false
+      comment_id:
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  code-review:
+    runs-on: ${{ inputs.runner }}
+    outputs:
+      should_run: ${{ steps.resolve.outputs.should_run }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      ci_passed: ${{ steps.resolve.outputs.ci_passed }}
+      verdict: ${{ steps.review.outputs.verdict }}
+    steps:
+      - name: Resolve PR metadata and safety checks
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_SOURCE: ${{ inputs.event_source }}
+          REPO: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number }}
+          INPUT_HEAD_SHA: ${{ inputs.head_sha }}
+          INPUT_CI_PASSED: ${{ inputs.ci_passed }}
+          COMMENT_ID: ${{ inputs.comment_id }}
+        run: |
+          set -euo pipefail
+
+          echo "should_run=false" >> "$GITHUB_OUTPUT"
+          echo "ci_passed=false" >> "$GITHUB_OUTPUT"
+
+          PR_NUMBER="$INPUT_PR_NUMBER"
+          EXPECTED_SHA="$INPUT_HEAD_SHA"
+          CI_PASSED="$INPUT_CI_PASSED"
+
+          if [ "$EVENT_SOURCE" != "workflow_run" ] && [ -n "$COMMENT_ID" ]; then
+            gh api "repos/${REPO}/issues/comments/${COMMENT_ID}/reactions" \
+              -f content=eyes >/dev/null 2>&1 || true
+          fi
+
+          if [ -z "$PR_NUMBER" ]; then
+            echo "No associated pull request found (likely a fork PR); skipping."
+            exit 0
+          fi
+
+          pr_json=$(gh pr view "$PR_NUMBER" --repo "$REPO" \
+            --json state,isDraft,headRefOid,baseRefName,headRepository,headRepositoryOwner)
+          pr_state=$(jq -r '.state' <<< "$pr_json")
+          pr_draft=$(jq -r '.isDraft' <<< "$pr_json")
+          pr_head_sha=$(jq -r '.headRefOid' <<< "$pr_json")
+          pr_base_ref=$(jq -r '.baseRefName' <<< "$pr_json")
+          pr_head_owner=$(jq -r '.headRepositoryOwner.login' <<< "$pr_json")
+          pr_head_repo=$(jq -r '.headRepository.name' <<< "$pr_json")
+
+          if [ "$pr_state" != "OPEN" ]; then
+            echo "PR #$PR_NUMBER is $pr_state; skipping."
+            exit 0
+          fi
+
+          if [ "$EVENT_SOURCE" = "workflow_run" ] && [ "$pr_draft" = "true" ]; then
+            echo "PR #$PR_NUMBER is a draft; skipping automatic review (comment /review to run manually)."
+            exit 0
+          fi
+
+          if [ "$pr_head_owner" != "$REPO_OWNER" ] || [ "$pr_head_repo" != "$REPO_NAME" ]; then
+            echo "PR #$PR_NUMBER is from external repo ${pr_head_owner}/${pr_head_repo}; refusing to run on self-hosted runner."
+            exit 0
+          fi
+
+          if [ -n "$EXPECTED_SHA" ] && [ "$pr_head_sha" != "$EXPECTED_SHA" ]; then
+            echo "PR #$PR_NUMBER head moved to $pr_head_sha (CI ran on $EXPECTED_SHA); skipping stale run."
+            exit 0
+          fi
+
+          if [ "$EVENT_SOURCE" != "workflow_run" ] && [ "$CI_PASSED" != "true" ]; then
+            latest_ci=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$pr_head_sha" --limit 1 \
+              --json status,conclusion --jq '.[0] | "\(.status):\(.conclusion)"' 2>/dev/null || echo "")
+            if [ "$latest_ci" = "completed:success" ]; then
+              CI_PASSED="true"
+            fi
+          fi
+
+          {
+            echo "should_run=true"
+            echo "pr_number=$PR_NUMBER"
+            echo "head_sha=$pr_head_sha"
+            echo "base_ref=$pr_base_ref"
+            echo "ci_passed=$CI_PASSED"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout PR head
+        if: steps.resolve.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.resolve.outputs.head_sha }}
+          fetch-depth: 0
+
+      - name: Checkout shared review runner
+        if: steps.resolve.outputs.should_run == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: tangerine0000/agent-workflows
+          ref: ${{ inputs.workflows_ref }}
+          path: _agent-workflows
+
+      - name: Run AI Code Review (agy with MiMo Code fallback)
+        id: review
+        if: steps.resolve.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PROJECT_NAME: ${{ inputs.project_name }}
+          PROJECT_SUMMARY: ${{ inputs.project_summary }}
+          UI_PATH_REGEX: ${{ inputs.ui_path_regex }}
+          REVIEW_CONTEXT_FILE: ${{ inputs.review_context_file }}
+          PR_NUMBER: ${{ steps.resolve.outputs.pr_number }}
+          HEAD_SHA: ${{ steps.resolve.outputs.head_sha }}
+          BASE_REF: ${{ steps.resolve.outputs.base_ref }}
+          AGY_MODEL: ${{ inputs.agy_model }}
+          AGY_MODEL_LABEL: ${{ inputs.agy_model_label }}
+          MIMO_MODEL: ${{ inputs.mimo_model }}
+          MIMO_MODEL_LABEL: ${{ inputs.mimo_model_label }}
+        run: |
+          cp _agent-workflows/.github/scripts/review-pr.sh "${RUNNER_TEMP}/review-pr.sh"
+          rm -rf _agent-workflows
+          bash "${RUNNER_TEMP}/review-pr.sh"
+
+  auto-approve:
+    needs: code-review
+    if: >-
+      success() &&
+      inputs.auto_merge &&
+      needs.code-review.outputs.should_run == 'true' &&
+      needs.code-review.outputs.verdict == 'pass' &&
+      needs.code-review.outputs.ci_passed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and approve PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ needs.code-review.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.code-review.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+
+          pr_json=$(gh pr view "$PR_NUMBER" --repo "$REPO" \
+            --json state,isDraft,headRefOid,headRepository,headRepositoryOwner)
+          pr_state=$(jq -r '.state' <<< "$pr_json")
+          pr_draft=$(jq -r '.isDraft' <<< "$pr_json")
+          pr_head_sha=$(jq -r '.headRefOid' <<< "$pr_json")
+          pr_head_owner=$(jq -r '.headRepositoryOwner.login' <<< "$pr_json")
+          pr_head_repo=$(jq -r '.headRepository.name' <<< "$pr_json")
+
+          if [ "$pr_state" != "OPEN" ] || [ "$pr_draft" = "true" ]; then
+            echo "PR #$PR_NUMBER is $pr_state (draft=$pr_draft); skipping."
+            exit 0
+          fi
+
+          if [ "$pr_head_owner" != "$REPO_OWNER" ] || [ "$pr_head_repo" != "$REPO_NAME" ]; then
+            echo "PR #$PR_NUMBER is from external repo ${pr_head_owner}/${pr_head_repo}; skipping."
+            exit 0
+          fi
+
+          if [ "$pr_head_sha" != "$HEAD_SHA" ]; then
+            echo "PR #$PR_NUMBER head moved to $pr_head_sha (reviewed $HEAD_SHA); skipping."
+            exit 0
+          fi
+
+          gh pr review "$PR_NUMBER" --repo "$REPO" --approve \
+            --body "Auto-approved: CI and PR Code Review passed for ${HEAD_SHA:0:7}."
+
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --auto --merge || \
+            gh pr merge "$PR_NUMBER" --repo "$REPO" --merge

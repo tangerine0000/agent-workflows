@@ -1,0 +1,17 @@
+{
+  "web": {
+    "root": "web/src",
+    "layerMap": [
+      { "prefix": "protocol", "exact": true, "layer": 0 },
+      { "prefix": "data/", "layer": 0 },
+      { "prefix": "assets/", "layer": 0 },
+      { "prefix": "net/", "layer": 1 },
+      { "prefix": "i18n", "exact": true, "layer": 1 },
+      { "prefix": "sound", "exact": true, "layer": 1 },
+      { "prefix": "scene/", "layer": 2 },
+      { "prefix": "components/", "layer": 3 }
+    ],
+    "defaultLayer": 4,
+    "zeroCoupling": []
+  }
+}

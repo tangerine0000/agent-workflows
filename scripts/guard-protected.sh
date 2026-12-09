@@ -27,7 +27,7 @@ for k in ("Path", "TargetFile", "path", "file_path"):
 norm = path.replace("\\", "/")
 base = os.path.basename(norm)
 
-if "/.git/" in f"/{norm}" or norm.startswith(".git/") or base == ".env" or base.startswith(".env."):
+if "/.git/" in f"/{norm}" or norm.startswith(".git/") or "/docs/raw/" in f"/{norm}" or norm.startswith("docs/raw/") or base == ".env" or base.startswith(".env."):
     print(json.dumps({"decision": "deny", "reason": f"Protected path blocked: {path}"}))
     sys.exit(0)
 

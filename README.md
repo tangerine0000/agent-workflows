@@ -24,7 +24,7 @@ Shared Antigravity agent plugin (`tangerine-workflows`), validation CLIs, govern
 ## Adoption in Any Repo
 
 ```bash
-npm install -D github:tangerine0000/agent-workflows#v0.1.0
+npm install -D github:tangerine0000/agent-workflows#v0.1.1
 ```
 
 Add `.agents/plugins.json`:

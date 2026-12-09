@@ -1,0 +1,26 @@
+{
+  "name": "agent-workflows",
+  "version": "0.1.0",
+  "description": "Shared Antigravity agent plugin, governance templates, validation CLIs (check-docs, check-modularity, verify-arch), and GitHub Actions reusable AI workflows.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "check-docs": "./bin/check-docs.mjs",
+    "check-modularity": "./bin/check-modularity.mjs",
+    "verify-arch": "./bin/verify-arch.mjs"
+  },
+  "exports": {
+    "./agent-plugins/*": "./agent-plugins/*",
+    "./templates/*": "./templates/*"
+  },
+  "files": [
+    "agent-plugins",
+    "bin",
+    "scripts",
+    "templates",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "bash scripts/self-test.sh"
+  }
+}

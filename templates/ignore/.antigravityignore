@@ -1,0 +1,33 @@
+# Dependencies & build outputs
+target/
+node_modules/
+web/node_modules/
+web/dist/
+dist/
+build/
+coverage/
+.worktrees/
+.playwright-cli/
+*.tsbuildinfo
+
+# Lockfiles
+Cargo.lock
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# Generated, binary, media, minified & logs
+*.zip
+*.xlsx
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.webm
+*.mp4
+*.woff
+*.woff2
+*.ttf
+*.min.js
+*.min.css
+*.log

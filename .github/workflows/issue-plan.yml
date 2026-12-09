@@ -1,0 +1,52 @@
+name: Reusable Issue Triage & Fix Plan
+
+on:
+  workflow_call:
+    inputs:
+      issue_number:
+        type: string
+        required: true
+      issue_title:
+        type: string
+        required: true
+      issue_body:
+        type: string
+        required: false
+        default: ""
+      workflows_ref:
+        type: string
+        required: false
+        default: "v0.1.0"
+      runner:
+        type: string
+        required: false
+        default: "self-hosted"
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  analyze-and-plan:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout shared triage script
+        uses: actions/checkout@v4
+        with:
+          repository: tangerine0000/agent-workflows
+          ref: ${{ inputs.workflows_ref }}
+          path: _agent-workflows
+
+      - name: Validate issue and propose plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ inputs.issue_number }}
+          ISSUE_TITLE: ${{ inputs.issue_title }}
+          ISSUE_BODY: ${{ inputs.issue_body }}
+        run: |
+          cp _agent-workflows/.github/scripts/triage-issue.sh "${RUNNER_TEMP}/triage-issue.sh"
+          rm -rf _agent-workflows
+          bash "${RUNNER_TEMP}/triage-issue.sh"
